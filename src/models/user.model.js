@@ -25,6 +25,12 @@ const userSchema = new mongoose.Schema(
       minlength: [6, "Password should be atleast 6 characters long"],
       select: false,
     },
+    system_user: {
+      type: Boolean,
+      default: false,
+      immutable: true,
+      select: false,
+    },
   },
   // CREATE_AT AND LAST UPDATE TIME
   {

@@ -10,11 +10,13 @@ app.use(cookieParser());
  */
 const authRouter = require("./routes/auth.route");
 const accountRouter = require("./routes/account.route");
+const transactionRouter = require("./routes/transaction.route");
 
 /**
  * - User Routes
  */
 app.use("/api/auth", authRouter);
 app.use("/api/accounts", accountRouter);
+app.use("/api/transaction", transactionRouter);
 
 module.exports = app;

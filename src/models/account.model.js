@@ -46,7 +46,7 @@ accountSchema.methods.getAccountBalance = async function () {
   const balanceData = await ledgerModel.aggregate([
     {
       $match: {
-        _id: this._id,
+        account: this._id,
       },
     },
 
@@ -82,7 +82,7 @@ accountSchema.methods.getAccountBalance = async function () {
     return 0;
   }
 
-  return balanceData[0];
+  return balanceData[0].balance;
 };
 
 const accountModel = mongoose.model("account", accountSchema);

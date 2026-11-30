@@ -67,7 +67,7 @@ async function userLoginController(req, res) {
     });
   }
 
-  const token = jwt.sign({ userID: user._id }, process.env.JWT_SECRET, {
+  const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
     expiresIn: "3d",
   });
 

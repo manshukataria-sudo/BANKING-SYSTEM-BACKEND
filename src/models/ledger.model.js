@@ -56,7 +56,6 @@ ledgerSchema.pre(updateOne, preventLedgerModification);
 ledgerSchema.pre(deleteOne, preventLedgerModification);
 ledgerSchema.pre(findOneAndReplace, preventLedgerModification);
 ledgerSchema.pre(updateMany, preventLedgerModification);
-ledgerSchema.pre(findByIdAndDelete, preventLedgerModification);
 
 const ledgerModel = mongoose.model("ledger", ledgerSchema);
 module.exports = ledgerModel;

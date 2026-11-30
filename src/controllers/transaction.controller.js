@@ -2,6 +2,7 @@ const transactionModel = require("../models/transaction.model");
 const accountModel = require("../models/account.model");
 const ledgerModel = require("../models/ledger.model");
 const mongoose = require("mongoose");
+const { sendTransactionEmail } = require("../services/mail.service");
 
 async function createTransaction(req, res) {
   const { fromAccount, toAccount, amount, idempotency } = req.body;
@@ -30,6 +31,7 @@ async function createTransaction(req, res) {
    */
 
   //  CHECKS IF THERE EXISTS ANY TRANSACTION WITH PROVIDED IDEMPOTENCY KEY
+  // PREVENTING PAYMENT TWICE FOR ONE TRANSACTION
   const isTransactionAlreadyExists = await transactionModel.findOne({
     idempotencyKey: idempotency,
   });
@@ -79,8 +81,7 @@ async function createTransaction(req, res) {
    */
 
   const balance = await fromUserAccount.getAccountBalance();
-
-  if (balance < amount) {
+  if (amount > balance) {
     return res.status(400).json({
       message: `Insufficient Balance. Current Balance : ${balance}. Requested amount : ${amount}`,
     });
@@ -100,48 +101,147 @@ async function createTransaction(req, res) {
   const session = await mongoose.startSession();
   session.startTransaction();
 
-  const transaction = await transactionModel.creat(
-    {
-      fromAccount,
-      toAccount,
-      amount,
-      idempotency,
-      status: "PENDING",
-    },
-    { session },
-  );
+  // SAVE THE TRANSACTION IN DB, SO THAT NEW TRANSACTION DON'T START WITH SAME IDEMPOTENCY KEY
+  let transaction;
+  try {
+    transaction = (
+      await transactionModel.create(
+        [
+          {
+            fromAccount: fromAccount,
+            toAccount,
+            amount,
+            idempotencyKey: idempotency,
+            status: "PENDING",
+          },
+        ],
+        { session },
+      )
+    )[0];
+    const debitLedgerEntry = await ledgerModel.create(
+      [
+        {
+          account: fromAccount,
+          amount,
+          transaction: transaction._id,
+          type: "DEBIT",
+        },
+      ],
+      { session },
+    );
+    const creditLedgerEntry = await ledgerModel.create(
+      [
+        {
+          account: toAccount,
+          amount,
+          transaction: transaction._id,
+          type: "CREDIT",
+        },
+      ],
+      { session },
+    );
 
-  const debitLedgerEntry = await ledgerModel.create(
-    {
-      fromAccount,
-      amount,
-      transaction: transaction._id,
-      type: "DEBIT",
-    },
-    { session },
-  );
+    // BEFORE COMMIT THE SESSION UPDATE THE STATUS OF THE TRANSACTION
+    await transactionModel.findOneAndUpdate(
+      { _id: transaction._id },
+      { status: "COMPLETED" },
+      { session },
+    );
 
-  const creditLedgerEntry = await ledgerModel.create(
-    {
-      toAccount,
-      amount,
-      transaction: transaction._id,
-      type: "CREDIT",
-    },
-    { session },
-  );
-
-  transaction.status = "COMPLETED";
-  transaction.save({ session });
-
-  await session.commitTransaction();
-  session.endSession();
+    session.commitTransaction();
+    session.endSession();
+  } catch (error) {
+    res.status(500).json({
+      message:
+        "Transaction is pending due to some issues. Please try after sometime.",
+    });
+  }
 
   /**
    * 10. Send email notification
    * */
+
+  res.status(200).json({
+    message: "Transaction completed successfully",
+    transaction: transaction,
+  });
+
+  await sendTransactionEmail(req.user.email, req.user.name, amount, toAccount);
+}
+
+// CONTROLLER FOR INITIAL TRANSACTION, CREATING INITIAL FUNDS
+// UNIQUENESS OF IDEMPOTENCY IS CHECKED BY DATABASE BY CONSTRAINT UNIQUE
+async function createInitialFundTransaction(req, res) {
+  const { toAccount, amount, idempotency } = req.body;
+
+  if (!toAccount || !amount || !idempotency) {
+    return res.status(401).json({
+      message: "Either toAccount, amount or idempotency is missing",
+    });
+  }
+
+  const toUserAccount = await accountModel.findOne({ _id: toAccount });
+
+  if (!toUserAccount) {
+    return res.status(400).json({
+      message: "Invalid toAccount",
+    });
+  }
+
+  const fromUserAccount = await accountModel.findOne({
+    user: req.user._id,
+  });
+
+  // STARTING A TRANSACTION SESSION : TO MAINTAIN THE ACID PROPERTIES OF TRANSACTIONS
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  // TRANSACTION IS CREATED ON THE SERVER SIDE, NOT SAVED ON DATABASE
+  const transaction = new transactionModel({
+    fromAccount: fromUserAccount._id,
+    toAccount,
+    status: "PENDING",
+    amount,
+    idempotencyKey: idempotency,
+  });
+
+  const debitLedgerEntry = await ledgerModel.create(
+    [
+      {
+        account: fromUserAccount._id,
+        type: "DEBIT",
+        amount,
+        transaction: transaction._id,
+      },
+    ],
+    { session },
+  );
+
+  const creditLedgerEntry = await ledgerModel.create(
+    [
+      {
+        account: toAccount,
+        type: "CREDIT",
+        amount,
+        transaction: transaction._id,
+      },
+    ],
+    { session },
+  );
+
+  transaction.status = "COMPLETED";
+  await transaction.save({ session });
+
+  session.commitTransaction();
+  session.endSession();
+
+  return res.status(201).json({
+    message: "Initial funds transaction completed successfully",
+    transaction,
+  });
 }
 
 module.exports = {
   createTransaction,
+  createInitialFundTransaction,
 };

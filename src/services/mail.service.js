@@ -53,6 +53,31 @@ async function sendRegistrationEmail(userEmail, name) {
   await sendEmail(userEmail, subject, text, html);
 }
 
+// FUNCTION TO SEND AMOUNT DEBITED NOTIFICATION
+async function sendTransactionEmail(userEmail, name, amount, toAccount) {
+  const subject = "Transaction Successful";
+  const text = `Hello ${name},\n\nYour transfer of ${amount} to account ${toAccount} is successful.
+    If not done by you call immediately 1800-1234-1234.\n\n Best Regards,\nThe Backend Ledger Team`;
+
+  const html = `<p>Hello ${name},</p><p>Your transfer of ${amount} to account ${toAccount} is successful.</p> 
+  <p> If not done by you call immediately 1800-1234-1234.</p> <p>Best regards, <br> The Backend
+    Ledger Team</p>`;
+
+  await sendEmail(userEmail, subject, text, html);
+}
+
+// FUNCTION TO SEND TRANSACTION FAILURE EMAIL
+async function sendTransactionFailureEmail(userEmail, name, amount, toAccount) {
+  const subject = "Transaction Failed";
+  const text = `Hello ${name},\n\n We regret to inform you that your transaction of ${amount} to account ${toAccount}
+  has failed.\n We are continuously improving our services.\n\nBest Regards,\n The Backend Ledger Team`;
+  const html = `<p> Hello ${name},</p> <p> We regret to inform you that your transaction of ${amount} to account ${toAccount}
+  has failed.</p> <p> We are continuously improving our services.</p> <p> Best Regards, <br> The Backend Ledger Team </p>`;
+
+  await sendEmail(userEmail, subject, text, html);
+}
 module.exports = {
   sendRegistrationEmail,
+  sendTransactionEmail,
+  sendTransactionFailureEmail,
 };
