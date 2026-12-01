@@ -19,4 +19,10 @@ app.use("/api/auth", authRouter);
 app.use("/api/accounts", accountRouter);
 app.use("/api/transaction", transactionRouter);
 
+/**
+ * Health Check Api
+ */
+app.get("/", (req, res) => {
+  res.send("Ledger service is up and running");
+});
 module.exports = app;
